@@ -325,7 +325,7 @@
       <tr><td><code>motion</code></td><td>Motion</td><td>Animations/transitions with no <code>prefers-reduced-motion</code> handling (readable stylesheets only)</td></tr>
       <tr><td><code>focus</code></td><td>Focus</td><td>Stylesheets that remove the focus outline (<code>:focus { outline: none }</code>)</td></tr>
       <tr><td><code>tables</code></td><td>Tables</td><td><code>&lt;table&gt;</code> without any <code>&lt;th&gt;</code></td></tr>
-      <tr><td><code>forms</code></td><td>Forms</td><td><code>type="text"</code> input whose name/id suggests email/tel/url · common fields without <code>autocomplete</code></td></tr>
+      <tr><td><code>forms</code></td><td>Forms</td><td><code>type="text"</code> input whose name/id suggests email/tel/url · common fields (text, email, tel, url, search) without <code>autocomplete</code></td></tr>
       <tr><td><code>consent</code></td><td>Consent</td><td>No cookie-consent banner found (heuristic, info only)</td></tr>
     </table>
     </div>
@@ -366,8 +366,9 @@
       <li><strong>Cookie contents cannot be inspected</strong> from a page. The privacy pack counts third-party hosts; the consent pack only looks for a banner.</li>
       <li><strong>Contrast is computed from computed styles</strong>, including background colors inherited from ancestors. For gradients, the contrast must be good against every color stop; if the background is an image or an unparsable gradient, it is reported once as <code>info</code> / <code>unverifiable</code> instead of a false error.</li>
       <li><strong>Some checks read stylesheets</strong>, and cross-origin sheets are unreadable from a page. Those checks skip silently instead of guessing.</li>
-      <li><strong>Shadow DOM is not scanned.</strong> <code>querySelectorAll</code> does not pierce shadow roots, so every pack is blind inside them.</li>
+      <li><strong>Open shadow roots are scanned; closed ones are not.</strong> A closed shadow root cannot be pierced by design (<code>shadowRoot</code> is <code>null</code>), so content inside it stays unchecked.</li>
       <li><strong>Link checking is capped</strong> (200 links / 60s per scan). On link-heavy pages the scan stops there, reports what it checked, and notes the rest as <code>info</code> / <code>unverifiable</code> instead of stalling the report.</li>
+      <li><strong>A fetch that fails without an HTTP status</strong> (DNS, offline, a CSP the page cannot see) is reported as <code>info</code> / <code>unverifiable</code>, not as a dead link — only a real HTTP error (404, 500, …) is called dead.</li>
       <li><strong>Reporting uses <code>sendBeacon</code> first</strong>, which cannot see the server's response — a report the server rejects (HTTP 500) still counts as sent from the browser's side. The <code>fetch</code> fallback path does see failures and retries on the next scan.</li>
       <li><strong>The score is a guide, not a grade.</strong> A page can score 100 and still have real problems no automated check can see (unclear wording, confusing navigation). Use it to catch the mechanical stuff fast.</li>
     </ul>

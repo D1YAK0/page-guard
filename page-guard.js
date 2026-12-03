@@ -63,7 +63,54 @@
   /* ------------------------------------------------------------------ */
 
   function $(sel, root) { return (root || document).querySelector(sel); }
-  function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+
+  /* Open shadow roots found on this page, collected once per scan.
+   * querySelectorAll never pierces shadow roots, so without this every
+   * pack would be blind inside web components. Closed shadow roots
+   * cannot be pierced by design (shadowRoot is null) and stay unscanned. */
+  var shadowRootsCache = null;
+
+  function collectShadowRoots() {
+    var out = [];
+    function walk(node) {
+      var tw = document.createTreeWalker(node, NodeFilter.SHOW_ELEMENT);
+      var n;
+      while ((n = tw.nextNode())) {
+        if (n.shadowRoot) { out.push(n.shadowRoot); walk(n.shadowRoot); }
+      }
+    }
+    try {
+      if (document.documentElement) walk(document.documentElement);
+    } catch (e) { /* ignore */ }
+    return out;
+  }
+
+  /* Like querySelectorAll, but also sees inside open shadow roots. */
+  function $$(sel, root) {
+    var base = root || document;
+    var out = Array.prototype.slice.call(base.querySelectorAll(sel));
+    if (!root || root === document) {
+      if (shadowRootsCache === null) shadowRootsCache = collectShadowRoots();
+      for (var i = 0; i < shadowRootsCache.length; i++) {
+        var list = shadowRootsCache[i].querySelectorAll(sel);
+        for (var j = 0; j < list.length; j++) out.push(list[j]);
+      }
+    }
+    return out;
+  }
+
+  /* Walk every text node in a subtree, including open shadow roots. */
+  function forEachTextNode(root, cb) {
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    var node;
+    while ((node = walker.nextNode())) cb(node);
+    if (root === document.body || root === document.documentElement) {
+      if (shadowRootsCache === null) shadowRootsCache = collectShadowRoots();
+      for (var i = 0; i < shadowRootsCache.length; i++) {
+        forEachTextNode(shadowRootsCache[i], cb);
+      }
+    }
+  }
   function hasText(el) { return el && (el.textContent || '').trim().length > 0; }
   function isVisible(el) {
     if (!el || el.nodeType !== 1) return false;
@@ -263,19 +310,36 @@
     return text;
   }
 
+  /* Is this node part of content the guard itself generated? The badge,
+   * panel and style tag are the guard's own UI; elements marked
+   * data-pg-skip are the page's own renderings of a guard report (e.g.
+   * a demo page dumping the report JSON). Text packs must skip all of
+   * it, or the guard ends up reporting its own previous output. */
+  function isGuardGenerated(node) {
+    var n = node;
+    while (n && n.nodeType === 1) {
+      if (n.hasAttribute && n.hasAttribute('data-pg-skip')) return true;
+      if (n.classList && (n.classList.contains('pg-panel') || n.classList.contains('pg-badge'))) return true;
+      if (n.id === 'page-guard-style') return true;
+      n = n.parentNode;
+    }
+    return false;
+  }
+
   var PERSIAN_RE = /[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff\ufb50-\ufdff\ufe70-\ufe7f]/;
   function pageHasPersian() {
     if (!document.body) return false;
-    /* TreeWalker over visible text only - script/style/noscript/template
-     * text must not count as page content. */
-    var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    var node;
-    while ((node = walker.nextNode())) {
+    /* Text nodes only - script/style/noscript/template text must not
+     * count as page content, and neither must the guard's own output. */
+    var found = false;
+    forEachTextNode(document.body, function (node) {
+      if (found) return;
       var p = node.parentNode;
-      if (p && /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(p.tagName)) continue;
-      if (PERSIAN_RE.test(node.textContent || '')) return true;
-    }
-    return false;
+      if (p && /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(p.tagName)) return;
+      if (isGuardGenerated(p)) return;
+      if (PERSIAN_RE.test(node.textContent || '')) found = true;
+    });
+    return found;
   }
 
   /* Rendered text of an element, excluding script/style/noscript/template
@@ -632,6 +696,28 @@
   var LINK_BUDGET_MS = 60000;
   var deadLinkUrls = {};
 
+  /* Does the page's own <meta> CSP block fetch() to this origin? A
+   * response-header CSP cannot be read from a page at all, so this only
+   * catches the meta form; the generic no-status downgrade in the catch
+   * handler below covers the header form too. */
+  function pageCspBlocksConnect() {
+    var metas = document.querySelectorAll('meta[http-equiv]');
+    for (var i = 0; i < metas.length; i++) {
+      var m = metas[i];
+      if ((attr(m, 'http-equiv') || '').toLowerCase() !== 'content-security-policy') continue;
+      var content = attr(m, 'content') || '';
+      var dir = /(?:^|;)\s*connect-src\s+([^;]*)/i.exec(content) ||
+                /(?:^|;)\s*default-src\s+([^;]*)/i.exec(content);
+      if (!dir) return false;
+      var srcs = dir[1].trim().split(/\s+/);
+      if (srcs.indexOf("'none'") !== -1) return true;
+      if (srcs.indexOf("'self'") === -1 && srcs.indexOf('*') === -1 &&
+          srcs.indexOf(location.origin) === -1) return true;
+      return false;
+    }
+    return false;
+  }
+
   function checkLinksAsync() {
     var anchors = $$('a[href]').filter(function (a) {
       var href = attr(a, 'href') || '';
@@ -683,7 +769,7 @@
         linksChecked++;
         var href = attr(a, 'href');
         var url;
-        try { url = new URL(href, location.href); } catch (e) { return next(); }
+        try { url = new URL(href, document.baseURI); } catch (e) { return next(); }
         return fetchOnce(url.href, 'HEAD').then(function (res) {
           if (res.status >= 400 && (res.status === 405 || res.status === 403 || res.status === 429)) {
             /* Some servers refuse HEAD (or rate-limit it) - retry with GET
@@ -695,15 +781,32 @@
           if (res.status >= 400) flagDead(url.href, href, a, res.status);
         }).catch(function (err) {
           if (url.origin === location.origin) {
-            /* Same-origin: a failure means something is wrong with the link. */
             if (err && err.name === 'AbortError') {
               add('links', 'link-timeout', 'warning',
                 'Link check timed out (5s): ' + href.slice(0, 100), a,
                 'Check the link by hand - the server may just be slow.');
+            } else if (pageCspBlocksConnect()) {
+              /* The page's own CSP blocks fetch() - the link may be
+               * perfectly healthy; the guard simply cannot check it. */
+              findings.push({
+                pack: 'links', rule: 'link-unverifiable', severity: 'info',
+                message: 'Same-origin link could not be verified - the page CSP blocks fetch(): ' + href.slice(0, 100),
+                selector: selectorFor(a), suggestion: 'Open it by hand if it matters.',
+                status: 'unverifiable', el: a
+              });
             } else {
-              add('links', 'link-unreachable', 'warning',
-                'Same-origin link could not be fetched: ' + href.slice(0, 100), a,
-                'Check the link by hand.');
+              /* Any other fetch failure has NO HTTP status (DNS, offline,
+               * a header CSP, a refused connection): the guard cannot tell
+               * a dead link from a blocked request, so it reports "could
+               * not verify" (info) instead of guessing "unreachable".
+               * A genuinely dead link still returns an HTTP error and is
+               * flagged as dead by the status path above. */
+              findings.push({
+                pack: 'links', rule: 'link-unverifiable', severity: 'info',
+                message: 'Same-origin link could not be verified (fetch failed without an HTTP status): ' + href.slice(0, 100),
+                selector: selectorFor(a), suggestion: 'Open it by hand if it matters.',
+                status: 'unverifiable', el: a
+              });
             }
           } else {
             /* Cross-origin: ANY failure (CORS, timeout, DNS) only means the
@@ -732,17 +835,16 @@
         'Set dir="rtl" on <html> for Persian pages.');
     }
     var mixed = 0, first = null;
-    var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    var node;
-    while ((node = walker.nextNode())) {
+    forEachTextNode(document.body, function (node) {
       var t = node.textContent || '';
       var parent = node.parentNode;
-      if (parent && /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(parent.tagName)) continue;
+      if (parent && /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(parent.tagName)) return;
+      if (isGuardGenerated(parent)) return;
       if (PERSIAN_RE.test(t) && /[0-9]/.test(t)) {
         mixed++;
         if (!first) first = node.parentNode;
       }
-    }
+    });
     if (mixed > 0) {
       add('fa', 'mixed-digits', 'warning',
         mixed + ' text block(s) mix Persian text with Latin digits (use Persian digits \u06f0-\u06f9).', first,
@@ -937,6 +1039,7 @@
    * read when a scan finishes. */
   var errorBuffer = [];
   var resourceErrors = [];
+  var seenRes = {}; /* resource URLs already recorded, by name */
   var hooksInstalled = false;
   var prevOnError = null;
   var origConsoleError = null;
@@ -946,7 +1049,7 @@
     hooksInstalled = true;
     try {
       prevOnError = window.onerror;
-      window.onerror = function (msg, src, line, col, err) {
+      window.onerror = function (msg, src, line) {
         errorBuffer.push({ message: String(msg), source: src || '', line: line || 0 });
         if (typeof prevOnError === 'function') {
           try { return prevOnError.apply(window, arguments); } catch (e) { /* ignore */ }
@@ -965,7 +1068,6 @@
       };
     } catch (e) { /* ignore */ }
     try {
-      var seenRes = {};
       var obs = new PerformanceObserver(function (list) {
         list.getEntries().forEach(function (entry) {
           try {
@@ -981,7 +1083,34 @@
     } catch (e) { /* PerformanceObserver unavailable */ }
   }
 
+  /* Merge the resource-timing entries recorded so far into the error
+   * buffer. PerformanceObserver callbacks are async, so whether a
+   * failed entry (e.g. the favicon 404) has been delivered when the
+   * errors pack runs is timing-dependent; reading the timeline
+   * synchronously at scan start AND at errors-pack time gives the
+   * same set on every load. */
+  function snapshotResources() {
+    var entries = null;
+    try {
+      if (performance && performance.getEntriesByType) {
+        entries = performance.getEntriesByType('resource');
+      }
+    } catch (e) { /* ignore */ }
+    if (!entries) return;
+    for (var i = 0; i < entries.length; i++) {
+      try {
+        var entry = entries[i];
+        if (entry.responseStatus >= 400 && !seenRes[entry.name]) {
+          seenRes[entry.name] = true;
+          resourceErrors.push({ name: entry.name, status: entry.responseStatus,
+            type: entry.initiatorType || '' });
+        }
+      } catch (e) { /* responseStatus may be unavailable */ }
+    }
+  }
+
   PACKS.errors = function () {
+    snapshotResources();
     errorBuffer.forEach(function (err) {
       add('errors', 'js-error', 'error',
         'JavaScript error: ' + err.message.slice(0, 200), document.body,
@@ -1136,28 +1265,47 @@
     });
   };
 
+  /* Maps a field name to its correct autocomplete token (the token is
+   * not always the name itself: "phone" fills with autocomplete="tel"). */
+  function autocompleteToken(name) {
+    if (/^(email|e-?mail)$/.test(name)) return 'email';
+    if (/^(phone|tel|mobile|cell)$/.test(name)) return 'tel';
+    if (/^(name|fullname|full-name)$/.test(name)) return 'name';
+    if (/^address$/.test(name)) return 'street-address';
+    if (/^city$/.test(name)) return 'address-level2';
+    if (/^country$/.test(name)) return 'country-name';
+    if (/^(postal|zip|postcode)$/.test(name)) return 'postal-code';
+    return null;
+  }
+
   /* 18. Forms */
   PACKS.forms = function () {
     $$('input').forEach(function (input) {
       var type = (attr(input, 'type') || 'text').toLowerCase();
-      if (type !== 'text') return;
       var hint = ((attr(input, 'name') || '') + ' ' + (attr(input, 'id') || '') + ' ' +
         (attr(input, 'placeholder') || '')).toLowerCase();
-      var want = null;
-      if (/e-?mail|mail/.test(hint)) want = 'email';
-      else if (/tel|phone|mobile|cell/.test(hint)) want = 'tel';
-      else if (/url|website|site|link/.test(hint)) want = 'url';
-      if (want) {
-        add('forms', 'wrong-type', 'warning',
-          'Text input looks like ' + want + ' but has type="text".', input,
-          'Use type="' + want + '" \u2014 phones show the right keyboard.');
+      if (type === 'text') {
+        var want = null;
+        if (/e-?mail|mail/.test(hint)) want = 'email';
+        else if (/tel|phone|mobile|cell/.test(hint)) want = 'tel';
+        else if (/url|website|site|link/.test(hint)) want = 'url';
+        if (want) {
+          add('forms', 'wrong-type', 'warning',
+            'Text input looks like ' + want + ' but has type="text".', input,
+            'Use type="' + want + '" \u2014 phones show the right keyboard.');
+        }
       }
-      var name = (attr(input, 'name') || '').toLowerCase();
-      if (/^(name|fullname|full-name|email|e-?mail|phone|tel|address|city|country|postal|zip)$/.test(name) &&
-          !attr(input, 'autocomplete')) {
-        add('forms', 'no-autocomplete', 'info',
-          'Field "' + name + '" has no autocomplete attribute.', input,
-          'Add autocomplete="' + name + '" so browsers can fill it in.');
+      /* Autocomplete matters for every type browsers can fill in, not
+       * just text: email and tel are the most common autofill fields. */
+      if (type === 'text' || type === 'email' || type === 'tel' ||
+          type === 'url' || type === 'search') {
+        var name = (attr(input, 'name') || '').toLowerCase();
+        var token = autocompleteToken(name);
+        if (token && !attr(input, 'autocomplete')) {
+          add('forms', 'no-autocomplete', 'info',
+            'Field "' + name + '" has no autocomplete attribute.', input,
+            'Add autocomplete="' + token + '" so browsers can fill it in.');
+        }
       }
     });
   };
@@ -1167,6 +1315,7 @@
     var found = false;
     $$('button, a, div, section, dialog, aside').forEach(function (el) {
       if (found) return;
+      if (isGuardGenerated(el)) return; /* the guard's own panel mentions "cookie" */
       var cls = (attr(el, 'class') || '').toLowerCase();
       var id = (el.id || '').toLowerCase();
       var text = (visibleText(el) || '').toLowerCase();
@@ -1573,15 +1722,16 @@
   var STYLE_ID = 'page-guard-style';
   var badgeEl = null;
   var panelEl = null;
+  var panelWasOpen = false; /* restore the panel open after a re-scan */
 
   var UI_CSS = [
-    '.pg-badge{position:fixed;right:16px;bottom:16px;z-index:999999;width:58px;height:58px;border-radius:50%;',
+    '.pg-badge{position:fixed;right:16px;bottom:16px;z-index:2147483647;width:58px;height:58px;border-radius:50%;',
     'border:3px solid #fff;box-shadow:0 4px 16px rgba(0,0,0,.35);cursor:pointer;display:flex;flex-direction:column;',
     'align-items:center;justify-content:center;color:#fff;font-family:system-ui,sans-serif;line-height:1;padding:0}',
     '.pg-badge b{font-size:20px;font-weight:800}',
     '.pg-badge span{font-size:8px;letter-spacing:.5px;text-transform:uppercase;opacity:.9}',
     '.pg-badge.pg-good{background:#16a34a}.pg-badge.pg-warn{background:#d97706}.pg-badge.pg-bad{background:#dc2626}',
-    '.pg-panel{position:fixed;right:16px;bottom:86px;z-index:999999;width:min(430px,calc(100vw - 32px));',
+    '.pg-panel{position:fixed;right:16px;bottom:86px;z-index:2147483647;width:min(430px,calc(100vw - 32px));',
     'max-height:min(72vh,640px);overflow:auto;background:#fff;color:#111;border-radius:14px;',
     'box-shadow:0 12px 40px rgba(0,0,0,.35);font-family:system-ui,sans-serif;font-size:14px;line-height:1.45}',
     '.pg-head{position:sticky;top:0;background:#2b0a0a;color:#fff;padding:12px 14px;display:flex;gap:8px 10px;align-items:center;flex-wrap:wrap;border-bottom:2px solid #dc2626}',
@@ -1630,7 +1780,7 @@
   }
 
   function renderUI(report) {
-    if (!config.badge) return;
+    if (!config.badge) { panelWasOpen = false; return; }
     ensureStyle();
     removeUI();
     var band = scoreBand(report.score);
@@ -1719,6 +1869,12 @@
       });
     }
     document.body.appendChild(panelEl);
+    if (panelWasOpen) {
+      /* The panel was open before this (re-)scan: bring it back open
+       * with the fresh results instead of hiding it. */
+      panelEl.style.display = '';
+      panelWasOpen = false;
+    }
   }
 
   function highlight(target) {
@@ -1746,6 +1902,32 @@
     return PACK_ORDER.slice();
   }
 
+  /* Scan serialization \u2014 two scans must never run at once: scan()
+   * resets the module-level findings/fixed/deadLinkUrls arrays, and the
+   * async link checks push into them, so concurrent scans used to merge
+   * each other's findings (every link double-counted). While a scan is
+   * running, further scan() calls are QUEUED: only one queued scan runs
+   * (with the latest options), and every queued caller receives that
+   * scan's report. */
+  var scanRunning = false;
+  var scanWaiters = [];
+  var scanQueuedOpts = null;
+
+  function flushScanQueue() {
+    if (!scanWaiters.length) return;
+    var waiters = scanWaiters;
+    scanWaiters = [];
+    var qOpts = scanQueuedOpts;
+    scanQueuedOpts = null;
+    var p;
+    try { p = scan(qOpts); } catch (e) { p = Promise.reject(e); }
+    p.then(function (r) {
+      waiters.forEach(function (w) { try { w.resolve(r); } catch (e) {} });
+    }, function (e) {
+      waiters.forEach(function (w) { try { w.reject(e); } catch (e) {} });
+    });
+  }
+
   function scan(opts) {
     if (opts) {
       for (var k in opts) options[k] = opts[k];
@@ -1756,10 +1938,24 @@
         document.addEventListener('DOMContentLoaded', function () { scan().then(resolve); });
       });
     }
+    if (scanRunning) {
+      /* A scan is already running: queue this one (latest options win). */
+      if (opts) scanQueuedOpts = opts;
+      return new Promise(function (resolve, reject) {
+        scanWaiters.push({ resolve: resolve, reject: reject });
+      });
+    }
+    scanRunning = true;
+    /* Remember whether the panel was open: a re-scan rebuilds the UI,
+     * and the panel must come back open (not vanish). */
+    panelWasOpen = !!(panelEl && panelEl.style.display !== 'none');
+    try {
     var startedAt = Date.now();
     findings = [];
     fixed = [];
     deadLinkUrls = {};
+    shadowRootsCache = null; /* re-collected for this scan (DOM may have changed) */
+    snapshotResources(); /* stable resource-error set from the start */
     /* NOTE: errorBuffer / resourceErrors are NOT cleared here \u2014 the hooks
      * collect from script load, so errors that happened before the scan
      * (e.g. during page load) are still included. They are cleared after
@@ -1831,7 +2027,22 @@
        * into the scan. */
       try { maybeReport(report); } catch (e) { /* ignore */ }
       return report;
+    }).then(function (report) {
+      /* Scan finished: release the lock and run a queued scan, if any. */
+      scanRunning = false;
+      flushScanQueue();
+      return report;
+    }, function (err) {
+      scanRunning = false;
+      flushScanQueue();
+      throw err;
     });
+    } catch (e) {
+      /* A synchronous failure must not leave the lock held forever. */
+      scanRunning = false;
+      flushScanQueue();
+      throw e;
+    }
   }
 
   /* ------------------------------------------------------------------ */

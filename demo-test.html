@@ -90,9 +90,13 @@
   <table><tr><th>Header</th></tr><tr><td>Cell</td></tr></table>
 </section>
 
-<h2>Report (JSON)</h2>
+<h2>Report</h2>
 <p><small>Admin reporting is <b>off</b> on this page — page-guard sends nothing unless the page sets <code>reportUrl</code> (see the commented-out init above the script tag). With it set, repeated errors would be reported to the admin's server, and reported findings would carry a "reported ✓" tag in the panel.</small></p>
-<pre id="pg-report">Scanning…</pre>
+<pre id="pg-report" data-pg-skip>Scanning…</pre>
+<!-- Full report JSON lives in a non-rendered script tag (the fa pack
+     skips script text, and data-pg-skip keeps it out of every text
+     pack) so the guard never reports its own previous output. -->
+<script type="application/json" id="pg-report-json"></script>
 
 <!-- Reporting is OFF on this demo page: page-guard sends nothing unless
      the page sets reportUrl. To try it, point a local PHP server at this
@@ -110,7 +114,13 @@
     var clean = JSON.parse(JSON.stringify(report, function (key, value) {
       return key === 'el' ? undefined : value;
     }));
-    document.getElementById('pg-report').textContent = JSON.stringify(clean, null, 2);
+    var json = document.getElementById('pg-report-json');
+    if (json) json.textContent = JSON.stringify(clean, null, 2);
+    document.getElementById('pg-report').textContent =
+      'Score: ' + report.score + ' — ' + report.total + ' findings (' +
+      report.counts.error + ' errors, ' + report.counts.warning + ' warnings, ' +
+      report.counts.info + ' info), ' + report.fixed.length + ' auto-fixed, ' +
+      report.durationMs + ' ms.\nFull report JSON: see #pg-report-json in the page source.';
   });
 </script>
 </body>

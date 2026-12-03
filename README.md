@@ -51,6 +51,8 @@ PageGuard.init({ packs: ['a11y', 'seo', 'perf'], autofix: false, badge: false })
 PageGuard.scan(); // returns a Promise<report>
 ```
 
+Scans are serialized: calling `scan()` while one is running queues it — only one queued scan runs (with the latest options), and every queued caller receives that scan's report. So double-clicking Re-scan, or a manual `scan()` racing the auto-scan on load, can never corrupt the results.
+
 Or set options before the script loads:
 
 ```js
@@ -81,7 +83,7 @@ window.PageGuardConfig = { packs: ['a11y'] };
 | `motion` | Animations/transitions with no `prefers-reduced-motion` handling (readable stylesheets only) |
 | `focus` | Stylesheets that remove the focus outline (`:focus { outline: none }`) |
 | `tables` | `<table>` without any `<th>` |
-| `forms` | `type="text"` inputs whose name/id suggests email/tel/url; common fields without `autocomplete` |
+| `forms` | `type="text"` inputs whose name/id suggests email/tel/url; common fields (text, email, tel, url, search) without `autocomplete` |
 | `consent` | No cookie-consent banner found (heuristic, info only) |
 
 ## API
@@ -190,6 +192,7 @@ Sent: the page URL, the error's pack/rule/message/selector, a fingerprint hash o
 
 - Same-origin links are fetched (`HEAD`, 5s timeout, 4 at a time). HTTP ≥ 400 → error. A server that answers 405/403/429 to `HEAD` gets one `GET` retry before the link is called dead.
 - Link checking is capped (200 links / 60s per scan). On link-heavy pages the scan stops there, reports what it checked, and notes the rest as `info`/`unverifiable` instead of stalling the report.
+- A fetch that fails *without an HTTP status* (DNS, offline, a CSP the page cannot see) is reported as `info`/`unverifiable`, not as a dead link — only a real HTTP error (404, 500, …) is called dead.
 - Cross-origin links are attempted too — but a failed fetch is **never** reported as a dead link (it is usually just CORS). It becomes an `info` finding with `status: 'unverifiable'`.
 
 ## Limitations — the honest part
@@ -199,6 +202,8 @@ Sent: the page URL, the error's pack/rule/message/selector, a fingerprint hash o
 - **Cross-origin links are unverifiable** from a page (CORS). They are reported as `info`/`unverifiable`, never as dead.
 - **Cookie contents cannot be inspected** from a page. The privacy pack counts third-party hosts; the consent pack only looks for a banner.
 - **Contrast is computed from computed styles**, including background colors inherited from ancestors. For gradients, the contrast must be good against every color stop; if the background is an image or an unparsable gradient, it is reported once as `info`/`unverifiable` instead of a false error.
+- **Open shadow roots are scanned; closed ones are not.** A closed shadow root cannot be pierced by design (`shadowRoot` is `null`), so content inside it stays unchecked.
+- **A page that renders a guard report into its own DOM** (e.g. a demo page dumping the report JSON) should mark that element `data-pg-skip`, or the guard will read its own previous output on the next scan.
 - **Some checks read stylesheets**, and cross-origin sheets are unreadable from a page. Those checks skip silently instead of guessing.
 - **The score is a guide, not a grade.** A page can score 100 and still have real problems no automated check can see (unclear wording, confusing navigation). Use it to catch the mechanical stuff fast.
 - **Reporting needs the two PHP files on a server.** Without `reportUrl` nothing is sent. The muted-list answer is cached per browser for `reportCheckTtlHours`, so after the admin re-requests a bug it can take up to that long before a browser checks again. If a visitor clears `localStorage`, that browser's sighting counts restart from zero.
