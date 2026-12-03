@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<!-- Deliberately BROKEN page: every pack of page-guard should find something here.
+     No meta description, no canonical, no OG/Twitter, no favicon, no theme-color,
+     no manifest, no lang/dir on <html>. A clean section lives at the bottom. -->
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PageGuard demo — a deliberately broken page</title>
+<script src="data:text/javascript,window.__pgRb%3D1"></script>
+<link rel="stylesheet" href="data:text/css,body%7Bmargin%3A0%7D">
+<style>
+  @font-face { font-family: 'DemoFont'; src: local('Arial'); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spin { animation: spin 2s linear infinite; }
+  button:focus { outline: none; }
+  .bad-contrast { color: #cccccc; background: #ffffff; }
+  .tiny-text { font-size: 10px; }
+  .small-btn { width: 20px; height: 20px; padding: 0; font-size: 10px; }
+  /* page-guard red/black demo chrome (does not touch the planted violations) */
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #111; }
+  .pg-demo-bar { background: linear-gradient(115deg, #0a0505, #450a0a 70%, #7f1d1d); color: #fecaca; padding: 14px 18px; margin: -8px -8px 18px; font-size: 15px; }
+  .pg-demo-bar b { color: #fff; font-size: 17px; }
+  h1, h2 { color: #7f1d1d; }
+  #pg-report { background: #1c0808; color: #fecaca; border: 1px solid #450a0a; border-radius: 10px; padding: 14px 16px; overflow-x: auto; font-size: 12.5px; }
+  #clean { border-top: 3px solid #16a34a; margin-top: 24px; padding-top: 8px; }
+</style>
+</head>
+<body>
+<div class="pg-demo-bar"><b>page-guard</b> demo — a deliberately broken page. Every pack should find something here.</div>
+<h1>Broken demo page</h1>
+<h1>Second H1 (there should be one)</h1>
+<h4>Skipped heading — jumped straight from H1 to H4</h4>
+
+<p>این یک متن فارسی است با عدد 123 وسط جمله.</p>
+
+<!-- No alt (auto-fixed from the filename), oversized (800px shown at 120px) -->
+<img src="green-square.png" width="120">
+<!-- Broken image (404) -->
+<img src="missing-image.png" alt="Broken image" width="120">
+<!-- Unnamed button + empty link -->
+<button></button>
+<a href="#"></a>
+
+<p class="bad-contrast">This light-gray text on white is almost unreadable.</p>
+
+<div tabindex="5">Positive tabindex breaks the tab order.</div>
+<div onclick="void(0)">I am clickable but keyboard users cannot reach me.</div>
+
+<form action="http://example.com/submit">
+  <input type="text" name="user-email" placeholder="Email">
+  <input type="text" name="fullname" placeholder="Full name">
+  <button type="submit">Send</button>
+</form>
+
+<p><a href="/this-page-does-not-exist-xyz">Dead link (same-origin 404)</a></p>
+<p><a href="https://example.invalid/test">Cross-origin link (unverifiable)</a></p>
+<p><a href="https://example.invalid/test" target="_blank">Opens in a new tab (no noopener — auto-fixed)</a></p>
+<p><a href="/demo-test.html">This very page (live link, should pass)</a></p>
+
+<button class="small-btn">x</button>
+<p class="tiny-text">This text is only 10px — too small on a phone.</p>
+
+<div id="dup">First element with id "dup".</div>
+<p id="dup">Second element with the same id.</p>
+
+<table><tr><td>Table</td><td>without</td><td>headers</td></tr></table>
+
+<video autoplay loop width="200"></video>
+<audio autoplay></audio>
+
+<div role="notarealrole">Unknown ARIA role.</div>
+<div role="banner">First banner landmark.</div>
+<div role="banner">Second banner landmark.</div>
+
+<img src="https://tracker.example.invalid/pixel.gif" alt="Third-party tracker pixel" width="1" height="1">
+<div class="spin">Spinning (animation, no reduced-motion handling).</div>
+
+<!-- Below the fold: gets loading="lazy" from the auto-fix -->
+<div style="height:1500px"></div>
+<img src="below-fold.png" width="200" alt="Below-fold image">
+
+<section id="clean">
+  <h2>Clean section (good practice — should not be flagged)</h2>
+  <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='90'%3E%3Crect width='120' height='90' fill='%2386ffab'/%3E%3C/svg%3E" width="120" alt="Green square">
+  <p style="color:#111111;background:#ffffff">Dark text on white — good contrast.</p>
+  <label for="good-email">Email</label>
+  <input type="email" id="good-email" name="email" autocomplete="email">
+  <button>Named button</button>
+  <table><tr><th>Header</th></tr><tr><td>Cell</td></tr></table>
+</section>
+
+<h2>Report (JSON)</h2>
+<p><small>Admin reporting is <b>off</b> on this page — page-guard sends nothing unless the page sets <code>reportUrl</code> (see the commented-out init above the script tag). With it set, repeated errors would be reported to the admin's server, and reported findings would carry a "reported ✓" tag in the panel.</small></p>
+<pre id="pg-report">Scanning…</pre>
+
+<!-- Reporting is OFF on this demo page: page-guard sends nothing unless
+     the page sets reportUrl. To try it, point a local PHP server at this
+     folder and uncomment the init below:
+     PageGuard.init({ reportUrl: '/report.php' }); -->
+<script src="page-guard.js"></script>
+<script>
+  // Deliberately planted errors for the errors pack (hooks are installed
+  // when page-guard.js loads, so these are captured before the scan runs).
+  setTimeout(function () { console.error('planted console error (demo)'); }, 30);
+  setTimeout(function () { throw new Error('planted runtime error (demo)'); }, 60);
+
+  document.addEventListener('pageguard:ready', function (e) {
+    var report = e.detail;
+    var clean = JSON.parse(JSON.stringify(report, function (key, value) {
+      return key === 'el' ? undefined : value;
+    }));
+    document.getElementById('pg-report').textContent = JSON.stringify(clean, null, 2);
+  });
+</script>
+</body>
+</html>

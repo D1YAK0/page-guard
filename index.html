@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>page-guard — a live page-health guard</title>
+<meta name="description" content="One script tag scans your page for accessibility, SEO, performance, broken links, Persian/RTL, security, mobile, privacy and page errors — auto-fixes the safe ones, reports the rest. Zero dependencies.">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0a0505">
+<meta property="og:title" content="page-guard — a live page-health guard">
+<meta property="og:description" content="One script tag. 19 checks. A score badge and a report panel. Zero dependencies, no build step.">
+<meta property="og:image" content="banner.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://d1yak0.github.io/page-guard/">
+<style>
+  :root {
+    --bg: #0a0505;
+    --bg2: #140808;
+    --ink: #fff5f5;
+    --muted: #f3b8b8;
+    --dim: #c07a7a;
+    --red: #ff2a2a;
+    --crimson: #ef4444;
+    --deep: #991b1b;
+    --glass: rgba(255,255,255,.06);
+    --line: rgba(255,255,255,.14);
+    --code-bg: #1c0808;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink);
+    background: linear-gradient(160deg, var(--bg), var(--bg2) 60%, #2a0808);
+    min-height: 100vh;
+  }
+  .blobs { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+  .blob { position: absolute; border-radius: 50%; filter: blur(90px); opacity: .5; }
+  .b1 { width: 520px; height: 520px; left: -120px; top: -80px; background: radial-gradient(circle, #dc2626, transparent 70%); }
+  .b2 { width: 420px; height: 420px; right: -100px; top: 240px; background: radial-gradient(circle, #ff2a2a, transparent 70%); opacity: .35; }
+  .b3 { width: 460px; height: 460px; left: 30%; bottom: -180px; background: radial-gradient(circle, #7f1d1d, transparent 70%); opacity: .4; }
+  .wrap { position: relative; z-index: 1; max-width: 960px; margin: 0 auto; padding: 0 20px 80px; }
+  a { color: #f87171; }
+  code { font: .9em/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--code-bg); color: #fecaca; padding: 2px 6px; border-radius: 6px; }
+  pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; overflow-x: auto; font-size: 14px; line-height: 1.55; }
+  pre code { background: none; padding: 0; color: #fecaca; }
+  h1 { font-size: 44px; line-height: 1.1; margin: 12px 0 8px; letter-spacing: -1px; }
+  h2 { font-size: 28px; margin: 56px 0 12px; letter-spacing: -.5px; }
+  h3 { font-size: 19px; margin: 28px 0 8px; }
+  p { color: var(--muted); }
+  p strong, li strong { color: var(--ink); }
+  li { color: var(--muted); }
+  .tagline { font-size: 19px; color: var(--muted); margin: 0 0 24px; }
+  .glass {
+    background: var(--glass);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+  nav { display: flex; align-items: center; gap: 10px; padding: 18px 0; }
+  nav .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; color: var(--ink); text-decoration: none; }
+  nav .brand img { width: 34px; height: 34px; border-radius: 9px; }
+  nav .links { margin-left: auto; display: flex; gap: 4px; flex-wrap: wrap; }
+  nav .links a { color: var(--muted); text-decoration: none; padding: 6px 12px; border-radius: 8px; font-size: 14px; }
+  nav .links a:hover { color: var(--ink); background: var(--glass); }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 13px; font-weight: 600; color: #fff;
+    background: var(--deep); border-radius: 999px; padding: 4px 12px;
+  }
+  .badge .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+  .hero { text-align: center; padding: 44px 0 8px; }
+  .hero img.logo { width: 168px; height: 168px; filter: drop-shadow(0 18px 40px rgba(220,38,38,.45)); }
+  .hero .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin: 26px 0 8px; }
+  .btn {
+    display: inline-block; padding: 12px 22px; border-radius: 12px;
+    font-weight: 600; text-decoration: none; font-size: 15px; border: 1px solid transparent;
+  }
+  .btn-primary { background: #dc2626; color: #fff; box-shadow: 0 0 24px rgba(220,38,38,.35); }
+  .btn-ghost { background: var(--glass); border-color: var(--line); color: var(--ink); }
+  .btn:hover { filter: brightness(1.12); }
+  .cdn-box { position: relative; max-width: 720px; margin: 18px auto 0; text-align: left; }
+  .cdn-box pre { margin: 0; font-size: 12.5px; }
+  .copy-btn {
+    display: block; margin: 10px 0 0 auto;
+    background: rgba(255,255,255,.1); color: var(--ink); border: 1px solid var(--line);
+    border-radius: 8px; padding: 5px 12px; font-size: 13px; cursor: pointer;
+  }
+  .copy-btn:hover { background: rgba(255,255,255,.2); }
+  section { margin-top: 8px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 700px) { .cols { grid-template-columns: 1fr; } h1 { font-size: 34px; } }
+  .card { padding: 20px 22px; }
+  .card h3 { margin-top: 0; }
+  .card p { margin: 6px 0; font-size: 15px; }
+  .demo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  .demo-grid > * { min-width: 0; }
+  @media (max-width: 760px) { .demo-grid { grid-template-columns: 1fr; } }
+  .demo-panel { padding: 22px; }
+  .demo-panel h3 { margin-top: 0; }
+  .demo-panel h3:not(:first-child) { margin-top: 22px; }
+  .demo-panel p { font-size: 14px; margin: 4px 0 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .demo-btn {
+    font: inherit; font-size: 14px; color: var(--ink); background: rgba(255,255,255,.08);
+    border: 1px solid var(--line); border-radius: 8px; padding: 9px 14px; cursor: pointer;
+  }
+  .demo-btn:hover { background: rgba(255,255,255,.18); }
+  .demo-btn.primary { background: var(--deep); border-color: var(--red); }
+  #pg-log {
+    background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px;
+    padding: 12px 14px; font-family: ui-monospace, monospace; font-size: 13px;
+    color: #fca5a5; max-height: 180px; overflow: auto; white-space: pre-wrap;
+  }
+  #pg-log:empty::before { content: "Scan results will appear here…"; color: var(--dim); }
+  #pg-score { color: #f87171; font-variant-numeric: tabular-nums; font-weight: 700; }
+  #break-zone { margin-top: 14px; }
+  #break-zone:empty::before { content: "Nothing broken here — yet."; color: var(--dim); font-size: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; margin: 12px 0; }
+  .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); color: var(--muted); vertical-align: top; }
+  th { color: var(--ink); font-size: 14px; }
+  td code { white-space: nowrap; }
+  footer { margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--line); color: var(--dim); font-size: 14px; text-align: center; }
+  @media (max-width: 640px) {
+    .wrap { padding: 0 16px 56px; }
+    nav { padding: 12px 0; flex-wrap: wrap; row-gap: 8px; }
+    nav .brand { font-size: 16px; }
+    nav .brand img { width: 30px; height: 30px; }
+    nav .links { flex: 1 1 100%; margin-left: 0; gap: 2px; }
+    nav .links a { padding: 6px 10px; font-size: 13px; }
+    .badge { font-size: 12px; padding: 3px 10px; }
+    .hero { padding: 20px 0 4px; }
+    .hero img.logo { width: 96px; height: 96px; }
+    h1 { font-size: 30px; }
+    .tagline { font-size: 16px; margin-bottom: 18px; }
+    .hero .cta { margin: 18px 0 4px; gap: 10px; }
+    .btn { padding: 11px 18px; font-size: 14px; }
+    h2 { font-size: 23px; margin: 36px 0 10px; }
+    h3 { font-size: 17px; margin: 22px 0 8px; }
+    .card { padding: 16px 18px; }
+    .demo-panel { padding: 16px; }
+    .demo-panel h3:not(:first-child) { margin-top: 18px; }
+    footer { margin-top: 44px; }
+    pre { font-size: 13px; padding: 12px 14px; }
+    table { font-size: 13.5px; }
+    th, td { padding: 8px 10px; }
+    td code { white-space: normal; }
+  }
+</style>
+</head>
+<body>
+<div class="blobs"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
+<div class="wrap">
+
+  <nav>
+    <a class="brand" href="#"><img src="logo.svg" alt=""> page-guard</a>
+    <span class="badge"><span class="dot"></span> v1.0.0</span>
+    <div class="links">
+      <a href="#demo">Demo</a>
+      <a href="#install">Install</a>
+      <a href="#packs">Packs</a>
+      <a href="#api">API</a>
+      <a href="#reporting">Reporting</a>
+      <a href="https://github.com/D1YAK0/page-guard">GitHub</a>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <img class="logo" src="logo.svg" alt="page-guard logo">
+    <h1>Your page, checked live.</h1>
+    <p class="tagline">One script tag scans the page for accessibility, SEO, performance, broken links, Persian/RTL, security, mobile, privacy and page errors — auto-fixes the safe ones, reports the rest with a score badge and a panel.</p>
+    <div class="cta">
+      <a class="btn btn-primary" href="#demo">Try the live demo</a>
+      <a class="btn btn-ghost" href="https://github.com/D1YAK0/page-guard">View on GitHub</a>
+    </div>
+    <div class="cdn-box">
+      <pre><code id="cdn-code">&lt;script src="https://cdn.jsdelivr.net/gh/D1YAK0/page-guard@main/page-guard.js"&gt;&lt;/script&gt;</code></pre>
+      <button class="copy-btn" id="copy-cdn" type="button">Copy</button>
+    </div>
+  </header>
+
+  <section id="features">
+    <h2>Why page-guard</h2>
+    <div class="cols">
+      <div class="card glass">
+        <h3>One tag, zero setup</h3>
+        <p>No build step, no framework, no server, no login. Include the file and the page is scanned on load — a score badge appears in the corner, and clicking it opens the full report.</p>
+      </div>
+      <div class="card glass">
+        <h3>19 packs, real checks</h3>
+        <p>Real WCAG contrast ratios (computed, not guessed), dead-link checks with a GET retry, tap targets measured against WCAG 2.2, Persian/RTL rules that wait for fonts to load. No made-up findings.</p>
+      </div>
+      <div class="card glass">
+        <h3>Auto-fixes the safe stuff</h3>
+        <p>Missing <code>alt</code> from the filename, <code>rel="noopener"</code> on external blank links, <code>loading="lazy"</code> below the fold — applied, logged, and reversible by reloading. Everything else gets a concrete suggestion.</p>
+      </div>
+      <div class="card glass">
+        <h3>Quiet by default</h3>
+        <p>Nothing leaves the browser unless you set <code>reportUrl</code>. And even then only repeated <em>errors</em> are sent — once per bug, until the admin asks to see it again.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="demo">
+    <h2>Live demo — this very page is being guarded</h2>
+    <p>The badge in the bottom-right corner is page-guard itself, running on this page right now. This page's score: <span id="pg-score">scanning…</span></p>
+    <div class="demo-grid">
+      <div class="demo-panel glass">
+        <h3>Open the report</h3>
+        <p>Click the badge, or this button — same panel. Every finding has a severity, a selector and a suggestion; clicking a finding scrolls to the element and outlines it.</p>
+        <div class="row">
+          <button class="demo-btn primary" type="button" id="open-panel">Open the report</button>
+          <button class="demo-btn" type="button" id="rescan">Re-scan</button>
+        </div>
+        <h3>Break something, watch it catch it</h3>
+        <p>Adds an image without <code>alt</code> and a low-contrast paragraph below, then re-scans. Fix it again to clear them.</p>
+        <div class="row">
+          <button class="demo-btn" type="button" id="break-it">Break something</button>
+          <button class="demo-btn" type="button" id="fix-it">Fix it again</button>
+        </div>
+        <div id="break-zone"></div>
+        <h3>Event log</h3>
+        <p><code>pageguard:ready</code> fires on every scan, live.</p>
+        <div id="pg-log"></div>
+      </div>
+      <div class="demo-panel glass">
+        <h3>What it just found on this page</h3>
+        <p>A clean docs page scores high — the interesting demo is the <a href="demo-test.html">deliberately broken page</a>, where all 19 packs find something and the score drops to 0.</p>
+        <div class="row">
+          <a class="btn btn-ghost" href="demo-test.html">Open the broken demo →</a>
+        </div>
+        <h3>Try the bilingual panel</h3>
+        <p>Every label is English first, Persian second. Switch it:</p>
+        <div class="row">
+          <button class="demo-btn" type="button" id="lang-both">English + فارسی</button>
+          <button class="demo-btn" type="button" id="lang-en">English only</button>
+          <button class="demo-btn" type="button" id="lang-fa">فارسی only</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="install">
+    <h2>Install</h2>
+    <p>No build step, no package manager needed. Copy <code>page-guard.js</code> into your project, or load it from the CDN (serves the file straight from GitHub).</p>
+    <pre><code>&lt;!-- CDN (jsDelivr, serves the file straight from GitHub) --&gt;
+&lt;script src="https://cdn.jsdelivr.net/gh/D1YAK0/page-guard@main/page-guard.js"&gt;&lt;/script&gt;
+
+&lt;!-- or self-host it — just one file --&gt;
+&lt;script src="page-guard.js"&gt;&lt;/script&gt;</code></pre>
+    <p>That's it — the page is scanned on load. To take control yourself:</p>
+    <pre><code>&lt;script&gt;
+  // Only some packs, no auto-fix, no badge:
+  PageGuard.init({ packs: ['a11y', 'seo', 'perf'], autofix: false, badge: false });
+  PageGuard.scan(); // returns a Promise&lt;report&gt;
+&lt;/script&gt;</code></pre>
+    <p>Or set options before the script loads: <code>window.PageGuardConfig = { packs: ['a11y'] }</code>. Set <code>window.PageGuardNoAuto = true</code> to skip the automatic scan on load.</p>
+    <p><code>npm install page-guard</code> — the package is prepared (see <code>package.json</code>); npm publishing is the next step after the GitHub release.</p>
+  </section>
+
+  <section id="api">
+    <h2>API</h2>
+    <h3>Methods</h3>
+    <div class="table-scroll">
+    <table>
+      <tr><th>Call</th><th>Does what</th></tr>
+      <tr><td><code>PageGuard.scan(options?)</code></td><td>Run a scan, returns <code>Promise&lt;report&gt;</code></td></tr>
+      <tr><td><code>PageGuard.init(options)</code></td><td>Change options (<code>packs</code>, <code>autofix</code>, <code>badge</code>, <code>reportUrl</code>, <code>reportAfter</code>, <code>reportCheckTtlHours</code>, <code>panelLang</code>)</td></tr>
+      <tr><td><code>PageGuard.report</code></td><td>The last report (or <code>null</code> before the first scan)</td></tr>
+      <tr><td><code>PageGuard.packs</code></td><td>The list of all 19 pack names</td></tr>
+      <tr><td><code>PageGuard.version</code></td><td><code>'1.0.0'</code></td></tr>
+    </table>
+    </div>
+    <h3>Options</h3>
+    <div class="table-scroll">
+    <table>
+      <tr><th>Option</th><th>Default</th><th>Does what</th></tr>
+      <tr><td><code>packs</code></td><td><code>all 19</code></td><td>Which packs run — an array of pack names</td></tr>
+      <tr><td><code>autofix</code></td><td><code>true</code></td><td>Apply the safe auto-fixes (alt, noopener, lazy)</td></tr>
+      <tr><td><code>badge</code></td><td><code>true</code></td><td>Show the floating score badge</td></tr>
+      <tr><td><code>reportUrl</code></td><td><code>null</code></td><td>Endpoint for admin reporting — <code>null</code> = off, zero traffic</td></tr>
+      <tr><td><code>reportAfter</code></td><td><code>3</code></td><td>An error must be seen in this many separate scans before it is a reporting candidate</td></tr>
+      <tr><td><code>reportCheckTtlHours</code></td><td><code>24</code></td><td>How long the server's muted-list answer is cached per browser</td></tr>
+      <tr><td><code>panelLang</code></td><td><code>'both'</code></td><td><code>'both'</code> (English first + Persian second) · <code>'en'</code> · <code>'fa'</code> (Persian only, panel switches to <code>dir="rtl"</code>)</td></tr>
+    </table>
+    </div>
+    <h3>Report shape &amp; events</h3>
+    <pre><code>{
+  version: '1.0.0',
+  url: location.href,
+  score: 87,                       // 0–100
+  counts: { error: 3, warning: 5, info: 2 },
+  total: 10,
+  findings: [ { pack, rule, severity, message, selector, suggestion } ],
+  fixed: [ { kind, message, selector } ],  // auto-fixes applied
+  packs: [ /* packs that ran */ ],
+  durationMs: 412
+}</code></pre>
+    <p>Score starts at 100: error −5, warning −2, info −0.5, floored at 0. <code>pageguard:ready</code> fires on <code>document</code> after every scan, with the full report as <code>detail</code>. When a report is sent to the admin, <code>pageguard:reported</code> fires with the payload.</p>
+  </section>
+
+  <section id="packs">
+    <h2>All 19 packs — and every warning they can report</h2>
+    <p>All packs run by default. Every finding is <code>{ pack, rule, severity, message, selector, suggestion }</code>. Severities: <strong>error</strong> (red, −5), <strong>warning</strong> (amber, −2), <strong>info</strong> (blue, −0.5).</p>
+    <div class="table-scroll">
+    <table>
+      <tr><th>Pack</th><th>What it checks</th><th>Warnings it can report</th></tr>
+      <tr><td><code>a11y</code></td><td>Accessibility</td><td>Image without alt · text contrast below WCAG AA (real computed ratios) · button/link without an accessible name · form field without a label · heading order jumps · positive tabindex · click handler on a non-focusable element · missing <code>lang</code></td></tr>
+      <tr><td><code>seo</code></td><td>Search basics</td><td>Missing, empty or over-60-char <code>&lt;title&gt;</code> · missing meta description · zero or multiple H1 · missing Open Graph / Twitter Card · missing canonical</td></tr>
+      <tr><td><code>perf</code></td><td>Performance</td><td>Oversized image (natural size vs displayed size) · render-blocking script/CSS in <code>&lt;head&gt;</code> · below-fold image without <code>loading="lazy"</code> · <code>@font-face</code> without <code>font-display: swap</code></td></tr>
+      <tr><td><code>links</code></td><td>Links &amp; images</td><td>Broken image · broken <code>#anchor</code> link · dead link (same-origin fetch; cross-origin failures are <em>info / unverifiable</em>, never dead)</td></tr>
+      <tr><td><code>fa</code></td><td>Persian / RTL</td><td>Persian/Arabic text without <code>dir</code> on <code>&lt;html&gt;</code> · Persian text mixed with Latin digits · Persian text with no loaded webfont covering it (waits for fonts, max 3s)</td></tr>
+      <tr><td><code>security</code></td><td>Basic hardening</td><td>Mixed content (<code>http:</code> resource on an <code>https:</code> page) · external <code>target="_blank"</code> without <code>rel="noopener"</code> · form submitting to <code>http:</code></td></tr>
+      <tr><td><code>mobile</code></td><td>Phones</td><td>Missing viewport meta · tap target smaller than 24px (WCAG 2.2 AA) · horizontal overflow, with the offending elements listed · body text under 12px</td></tr>
+      <tr><td><code>privacy</code></td><td>Third parties</td><td>Third-party hosts loading resources (report-only — cookie contents cannot be inspected from a page)</td></tr>
+      <tr><td><code>html</code></td><td>Markup</td><td>Duplicate <code>id</code> attributes · missing <code>&lt;!DOCTYPE&gt;</code></td></tr>
+      <tr><td><code>errors</code></td><td>Runtime errors</td><td>JavaScript errors and <code>console.error</code> calls (hooks installed when the script loads) · failed resources (HTTP ≥ 400, where the browser reports it)</td></tr>
+      <tr><td><code>media</code></td><td>Video &amp; audio</td><td>Video/audio autoplaying with sound · <code>&lt;video&gt;</code> without a captions track · media without controls</td></tr>
+      <tr><td><code>pwa</code></td><td>App basics</td><td>Missing favicon link · missing <code>theme-color</code> meta · missing web-app manifest link</td></tr>
+      <tr><td><code>schema</code></td><td>Structured data</td><td>No JSON-LD structured data (info only)</td></tr>
+      <tr><td><code>aria</code></td><td>ARIA</td><td>Unknown ARIA <code>role</code> values · duplicate landmarks (<code>banner</code> / <code>main</code> / <code>contentinfo</code>)</td></tr>
+      <tr><td><code>motion</code></td><td>Motion</td><td>Animations/transitions with no <code>prefers-reduced-motion</code> handling (readable stylesheets only)</td></tr>
+      <tr><td><code>focus</code></td><td>Focus</td><td>Stylesheets that remove the focus outline (<code>:focus { outline: none }</code>)</td></tr>
+      <tr><td><code>tables</code></td><td>Tables</td><td><code>&lt;table&gt;</code> without any <code>&lt;th&gt;</code></td></tr>
+      <tr><td><code>forms</code></td><td>Forms</td><td><code>type="text"</code> input whose name/id suggests email/tel/url · common fields without <code>autocomplete</code></td></tr>
+      <tr><td><code>consent</code></td><td>Consent</td><td>No cookie-consent banner found (heuristic, info only)</td></tr>
+    </table>
+    </div>
+    <h3>Auto-fix — safe fixes only</h3>
+    <p>All logged in <code>report.fixed</code> and reversible by reloading (nothing is persisted): images missing <code>alt</code> get one from the filename (<code>green-square.png</code> → <code>alt="Green square"</code>); external <code>target="_blank"</code> links get <code>rel="noopener"</code>; below-fold images get <code>loading="lazy"</code>. Auto-fixed issues are not counted as findings and do not lower the score.</p>
+  </section>
+
+  <section id="reporting">
+    <h2>Reporting to the admin</h2>
+    <p>The badge + panel already show everything to whoever opens the page. Reporting adds a second channel: <strong>repeated errors are sent to the admin's server — quietly, and only once per bug</strong>, so a busy site never spams the admin.</p>
+    <pre><code>PageGuard.init({
+  reportUrl: '/pageguard/report.php',
+  reportAfter: 3,          // seen 3 times before it is a candidate
+  reportCheckTtlHours: 24  // check the server at most once a day per browser
+});</code></pre>
+    <h3>How it works — check-then-send</h3>
+    <ol>
+      <li><strong>Fingerprint.</strong> Every <code>severity: "error"</code> finding gets a stable fingerprint from <code>pack + rule + selector + message</code> (FNV-1a hash). Warnings and info are never reported.</li>
+      <li><strong>Count sightings.</strong> The browser keeps a small ledger in <code>localStorage</code>: how many separate scans saw this error, when it was first/last seen, whether it was sent, whether the server muted it.</li>
+      <li><strong>Check first.</strong> Once a fingerprint has been seen <code>reportAfter</code> times, the browser does ONE tiny GET — <code>reportUrl?check=fp1,fp2</code> — and asks: does the admin already know about these? The answer is cached, so a browser checks at most once a day.</li>
+      <li><strong>Send only the unknown ones.</strong> Each non-muted fingerprint is POSTed once (JSON via <code>sendBeacon</code>, with a <code>fetch({keepalive: true})</code> fallback). The panel marks sent findings with a small "reported ✓ / گزارش شد ✓" tag.</li>
+      <li><strong>Stop once the admin knows.</strong> The server escalates a fingerprint after <strong>5 distinct sends</strong> and adds it to the muted list. From then on, browsers that check first send <strong>0 POSTs</strong> for it. The admin can re-request a bug from <code>admin.php</code> ("بررسی دوباره"), which un-mutes it and the cycle repeats.</li>
+    </ol>
+    <h3>Traffic budget — measured</h3>
+    <p>One persistent bug, 100 fresh browsers: <strong>exactly 5 POSTs</strong> (visitors 1–5); visitors 6–100 sent <strong>0 POSTs</strong> and one tiny check-GET each. A site without <code>reportUrl</code> sends <strong>0 reporting requests, ever</strong>.</p>
+    <h3>Server setup</h3>
+    <p>Drop the two included files on any plain PHP host (no database, no extensions, no Composer): <code>report.php</code> accepts the POSTs, keeps <code>pageguard-reports.json</code> (file locking, max 1000 entries), escalates at 5 sends, answers the <code>?check=</code> GETs, and has a commented-out Telegram-forward hook (token via environment variable, never hardcoded). <code>admin.php</code> is a small Persian (RTL) viewer: a table of fingerprints with counts, pages, first/last seen and escalation status, plus the "بررسی دوباره" (re-request) button per bug. <strong>Restrict access to <code>admin.php</code></strong> — behind your site's admin login, an <code>.htaccess</code> password, or an IP allowlist. <code>report.php</code> is public by design; it stores only error fingerprints, never personal data.</p>
+    <h3>Privacy — what is (and isn't) sent</h3>
+    <p>Sent: the page URL, the error's pack/rule/message/selector, a fingerprint hash of those, how many times this browser saw it, first/last seen timestamps, and the page score. <strong>Not sent:</strong> cookies, visitor IDs, IP addresses (the server sees the request IP as any web server does, but it is not stored), DOM content, form values, or anything the user typed.</p>
+  </section>
+
+  <section id="limitations">
+    <h2>Limitations — the honest part</h2>
+    <ul>
+      <li><strong>Unclosed tags are undetectable client-side.</strong> The browser parser auto-closes them before JavaScript ever sees the DOM. A server-side validator is the only way to check them.</li>
+      <li><strong>Security headers need a server check.</strong> <code>Content-Security-Policy</code>, <code>Strict-Transport-Security</code> and friends are response headers — a page script cannot read them. PageGuard checks what it can see in the DOM (mixed content, <code>noopener</code>, form actions).</li>
+      <li><strong>Cross-origin links are unverifiable</strong> from a page (CORS). They are reported as <code>info</code> / <code>unverifiable</code>, never as dead.</li>
+      <li><strong>Cookie contents cannot be inspected</strong> from a page. The privacy pack counts third-party hosts; the consent pack only looks for a banner.</li>
+      <li><strong>Contrast is computed from computed styles</strong>, including background colors inherited from ancestors. For gradients, the contrast must be good against every color stop; if the background is an image or an unparsable gradient, it is reported once as <code>info</code> / <code>unverifiable</code> instead of a false error.</li>
+      <li><strong>Some checks read stylesheets</strong>, and cross-origin sheets are unreadable from a page. Those checks skip silently instead of guessing.</li>
+      <li><strong>Shadow DOM is not scanned.</strong> <code>querySelectorAll</code> does not pierce shadow roots, so every pack is blind inside them.</li>
+      <li><strong>Link checking is capped</strong> (200 links / 60s per scan). On link-heavy pages the scan stops there, reports what it checked, and notes the rest as <code>info</code> / <code>unverifiable</code> instead of stalling the report.</li>
+      <li><strong>Reporting uses <code>sendBeacon</code> first</strong>, which cannot see the server's response — a report the server rejects (HTTP 500) still counts as sent from the browser's side. The <code>fetch</code> fallback path does see failures and retries on the next scan.</li>
+      <li><strong>The score is a guide, not a grade.</strong> A page can score 100 and still have real problems no automated check can see (unclear wording, confusing navigation). Use it to catch the mechanical stuff fast.</li>
+    </ul>
+    <h3>What it doesn't do</h3>
+    <p>No server required, no crawling, no login, no screenshots, no AI. It checks the page it runs on, in the browser, right now. If you need multi-page audits, run it on each page (or in CI with headless Chrome). Reporting to the admin needs the two included PHP files on a server — and only if you set <code>reportUrl</code>.</p>
+  </section>
+
+  <footer>
+    page-guard v1.0.0 — MIT License, Copyright (c) 2026 D1YAK0 ·
+    <a href="https://github.com/D1YAK0/page-guard">github.com/D1YAK0/page-guard</a>
+  </footer>
+
+</div>
+
+<script src="page-guard.js"></script>
+<script>
+  var log = document.getElementById('pg-log');
+  var scoreEl = document.getElementById('pg-score');
+  var zone = document.getElementById('break-zone');
+  function note(text) {
+    log.textContent += text + '\n';
+    log.scrollTop = log.scrollHeight;
+  }
+  document.addEventListener('pageguard:ready', function (e) {
+    var r = e.detail;
+    scoreEl.textContent = r.score + ' (' + r.total + ' findings: ' +
+      r.counts.error + ' errors, ' + r.counts.warning + ' warnings, ' + r.counts.info + ' info)';
+    note('scan: score ' + r.score + ', ' + r.total + ' findings, ' + r.durationMs + ' ms');
+  });
+  document.addEventListener('pageguard:reported', function (e) {
+    note('reported to admin: ' + e.detail.pack + '/' + e.detail.rule);
+  });
+  document.getElementById('open-panel').addEventListener('click', function () {
+    var badge = document.querySelector('.pg-badge');
+    if (badge) badge.click();
+  });
+  document.getElementById('rescan').addEventListener('click', function () {
+    PageGuard.scan();
+  });
+  document.getElementById('break-it').addEventListener('click', function () {
+    if (zone.querySelector('img')) { note('already broken — fix it first'); return; }
+    var img = document.createElement('img');
+    img.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='90'%3E%3Crect width='120' height='90' fill='%2386ffab'/%3E%3C/svg%3E";
+    img.width = 120;
+    var p = document.createElement('p');
+    p.setAttribute('style', 'color:#cccccc;background:#ffffff');
+    p.textContent = 'This light-gray text on white is almost unreadable.';
+    zone.appendChild(img);
+    zone.appendChild(p);
+    note('broke something — re-scanning…');
+    PageGuard.scan();
+  });
+  document.getElementById('fix-it').addEventListener('click', function () {
+    zone.textContent = '';
+    note('fixed — re-scanning…');
+    PageGuard.scan();
+  });
+  function setLang(lang) {
+    PageGuard.init({ panelLang: lang });
+    PageGuard.scan();
+  }
+  document.getElementById('lang-both').addEventListener('click', function () { setLang('both'); });
+  document.getElementById('lang-en').addEventListener('click', function () { setLang('en'); });
+  document.getElementById('lang-fa').addEventListener('click', function () { setLang('fa'); });
+  document.getElementById('copy-cdn').addEventListener('click', function () {
+    var text = document.getElementById('cdn-code').textContent;
+    var btn = this;
+    function done(ok) { btn.textContent = ok ? 'Copied!' : 'Copy failed'; setTimeout(function () { btn.textContent = 'Copy'; }, 1500); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
+    } else { done(false); }
+  });
+</script>
+</body>
+</html>
